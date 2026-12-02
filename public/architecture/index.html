@@ -178,6 +178,11 @@
             separate Electrum indexer.
           </p>
           <p>The store uses ordinary files; you do not need to install a database server.</p>
+          <p>
+            From 0.10, the node syncs a block’s archive writes to disk before it records the new
+            tip. Each spend is kept as its own record until a background step folds it in. After a
+            power cut, the node keeps what it had committed and downloads the rest again.
+          </p>
         </section>
         <section id="storage">
           <h2>Keep the working data fast.</h2>
@@ -199,7 +204,7 @@
             </thead>
             <tbody>
               <tr>
-                <th scope="row">~730 GiB total</th>
+                <th scope="row">~762 GiB total</th>
                 <td>One measured mainnet archive, including inputs and witness.</td>
               </tr>
               <tr>
@@ -209,8 +214,9 @@
             </tbody>
           </table>
           <p>
-            These sizes are approximate. Allow room for chain growth; disk use varies with chain
-            height and enabled indexes. Plan for a 1 TB-class disk.
+            These sizes are approximate. The total was counted on 2026-11-29 at height 978,065.
+            Allow room for chain growth; disk use varies with chain height and enabled indexes.
+            Plan for a 1 TB-class disk.
           </p>
           <p>
             The default keeps the full witness history.
