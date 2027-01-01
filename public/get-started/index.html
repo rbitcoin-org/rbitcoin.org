@@ -281,8 +281,16 @@ sha256sum --check SHA256SUMS.linux-musl</code></pre>
             before opening an existing data directory. Opening a directory from 0.7, 0.8, or 0.9
             updates its format in place. A 0.9 binary will not open that directory afterward. A
             directory from 0.6 or earlier is refused and needs a fresh sync. Do not point an older
-            binary at a directory this release has opened. From 0.10, an unknown key in the
-            configuration file stops startup rather than being ignored.
+            binary at a directory this release has opened. A 0.10 directory opens as it is, but a
+            node that uses <code>--prune-seqsigwit</code> cannot go back to 0.10 after the first
+            start of 0.11. Some settings that 0.10 accepted now stop startup; the
+            <a
+              data-release-doc="docs/operator/setup.md#upgrade-from-010"
+              href="https://github.com/rbitcoin-org/rbitcoin/blob/master/docs/operator/setup.md#upgrade-from-010"
+              >0.10 upgrade guide</a
+            >
+            lists them. From 0.10, an unknown key in the configuration file stops startup rather
+            than being ignored.
           </p>
           <details class="build-option" id="build">
             <summary>Build with Nix instead</summary>
@@ -432,7 +440,8 @@ docker run -d --name rbitcoin --stop-timeout 300 \
             <code>--milestone 0</code> states that explicitly. Wallet interfaces stay off for this
             first run. From 0.9, <code>--network testnet4</code> is Bitcoin Core’s testnet4. From
             0.10, <code>--network testnet5</code> runs BIP 95’s Testnet 5, which has no seeds yet,
-            so name a peer with <code>--connect</code>.
+            so name a peer with <code>--connect</code>. From 0.11, regtest also runs Waystone, a
+            draft soft fork for post-quantum signatures. Mainnet cannot turn it on.
           </p>
         </section>
         <section id="sync">
@@ -463,7 +472,7 @@ docker run -d --name rbitcoin --stop-timeout 300 \
           </p>
           <p>
             On a ThinkPad X1 Carbon Gen 13 with 32 GiB of RAM, one measured run with the default
-            milestone and the wallet history index on finished the initial sync in about 8 hours.
+            milestone and the wallet history index on finished the initial sync in about 7 hours.
             That is one run, not a warranty.
           </p>
           <p>

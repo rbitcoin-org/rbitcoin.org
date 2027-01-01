@@ -84,8 +84,9 @@
               <dt>Electrum</dt>
               <dd>
                 Confirmed and unconfirmed history, transaction broadcast, fee information, silent
-                payment tweaks, and Electrum 1.6 package broadcast. A one-block fee quote follows
-                the two-block price until the mempool is busy.
+                payment tweaks, and Electrum 1.6 package broadcast. From 0.11, a wallet is also told
+                when a pending payment is replaced, double-spent, or dropped from the mempool. A
+                one-block fee quote follows the two-block price until the mempool is busy.
               </dd>
             </div>
             <div>
@@ -96,7 +97,8 @@
                 transaction, or block id. It is an API, not a bundled graphical block explorer. The
                 <a href="../esplora/index.html">Esplora API</a> page lists the routes and response
                 shapes. Dialect routes add a per-block transaction summary and the reason a
-                transaction left the mempool.
+                transaction left the mempool. From 0.11, address history can also be read oldest
+                first, up to 1,000 transactions per page.
               </dd>
             </div>
             <div>
@@ -115,10 +117,24 @@
                 only.
               </dd>
             </div>
+            <div>
+              <dt>Lightning</dt>
+              <dd>
+                Core Lightning, LND, and LDK can use rbitcoin as their chain source through the
+                interfaces above. The
+                <a
+                  data-release-doc="docs/lightning.md"
+                  href="https://github.com/rbitcoin-org/rbitcoin/blob/master/docs/lightning.md"
+                  >Lightning guide</a
+                >
+                has the setup for each. It does not recommend mainnet channel funds yet.
+              </dd>
+            </div>
           </dl>
           <p>
             Your wallet keeps your keys and signs transactions. rbitcoin supplies chain data and
-            broadcasts transactions. Check the
+            broadcasts transactions. With a Tor proxy set, it sends your transactions over one-time
+            connections instead of to its regular peers; from 0.11 those can use I2P too. Check the
             <a
               data-release-doc="COMPAT.md"
               href="https://github.com/rbitcoin-org/rbitcoin/blob/master/COMPAT.md"
@@ -214,7 +230,8 @@
             zero-fee parent with an anchor output, as Bitcoin Core does. Peers relay the pair.
           </p>
           <p>
-            There is no wallet RPC surface or coins-database UTXO scan.
+            From 0.11, <code>gettxoutsetinfo</code> adds up every unspent coin and returns the total
+            supply. There is no wallet RPC surface, and <code>scantxoutset</code> is not available.
             <code>estimatesmartfee</code> target 1 follows the two-block price until the mempool is
             busy. Esplora’s one-block key stays on the one-block quote. A matching method name is
             not a guarantee that every existing Core integration will work unchanged. Read the
