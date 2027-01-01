@@ -67,14 +67,14 @@
           <p class="chapter-kicker">01 / Get started</p>
           <h1>Run rbitcoin.</h1>
           <p class="chapter-intro">
-            Download rbitcoin for Linux, or run the container image from 0.9. A short signet run
-            checks that the binary connects and starts syncing. Mainnet is safe to run.
+            Download rbitcoin for Linux, or run the container image. A short signet run checks that
+            the binary connects and starts syncing. Mainnet is safe to run.
           </p>
         </header>
         <nav aria-label="On this page" class="chapter-contents">
           <a href="#download">Download</a><a href="#container">Container</a
           ><a href="#signet">Try signet</a><a href="#sync">Keep syncing</a
-          ><a href="#mainnet">Mainnet</a>
+          ><a href="#mainnet">Mainnet</a><a href="#upgrade">Upgrade</a>
         </nav>
         <section id="download">
           <h2>Download rbitcoin</h2>
@@ -272,25 +272,7 @@ sha256sum --check SHA256SUMS.linux-musl</code></pre>
             You should see the command-line help. Run the remaining commands from this directory.
           </p>
           <p class="annotation">
-            <strong>Already running rbitcoin?</strong> Read the
-            <a
-              data-release-doc="CHANGELOG.md"
-              href="https://github.com/rbitcoin-org/rbitcoin/blob/master/CHANGELOG.md"
-              >upgrade notes</a
-            >
-            before opening an existing data directory. Opening a directory from 0.7, 0.8, or 0.9
-            updates its format in place. A 0.9 binary will not open that directory afterward. A
-            directory from 0.6 or earlier is refused and needs a fresh sync. Do not point an older
-            binary at a directory this release has opened. A 0.10 directory opens as it is, but a
-            node that uses <code>--prune-seqsigwit</code> cannot go back to 0.10 after the first
-            start of 0.11. Some settings that 0.10 accepted now stop startup; the
-            <a
-              data-release-doc="docs/operator/setup.md#upgrade-from-010"
-              href="https://github.com/rbitcoin-org/rbitcoin/blob/master/docs/operator/setup.md#upgrade-from-010"
-              >0.10 upgrade guide</a
-            >
-            lists them. From 0.10, an unknown key in the configuration file stops startup rather
-            than being ignored.
+            Already running rbitcoin? Read <a href="#upgrade">Upgrade</a> first.
           </p>
           <details class="build-option" id="build">
             <summary>Build with Nix instead</summary>
@@ -355,10 +337,11 @@ cp result/bin/rbitcoin-node result/bin/rbitcoin-cli .
             </p>
           </details>
         </section>
+
         <section id="container">
           <h2>Container image</h2>
           <p>
-            From 0.9, each release also publishes
+            Each release also publishes
             <code>ghcr.io/rbitcoin-org/rbitcoin</code> for linux/amd64 and linux/arm64. The tag is
             the version without a leading <code>v</code>. Each night, the tip of the master branch
             is also published as <code>nightly</code>; it is not a release.
@@ -438,10 +421,11 @@ docker run -d --name rbitcoin --stop-timeout 300 \
           <p class="annotation">
             Signet checks every historical script by default.
             <code>--milestone 0</code> states that explicitly. Wallet interfaces stay off for this
-            first run. From 0.9, <code>--network testnet4</code> is Bitcoin Core’s testnet4. From
-            0.10, <code>--network testnet5</code> runs BIP 95’s Testnet 5, which has no seeds yet,
-            so name a peer with <code>--connect</code>. From 0.11, regtest also runs Waystone, a
-            draft soft fork for post-quantum signatures. Mainnet cannot turn it on.
+            first run.
+          </p>
+          <p>
+            To try post-quantum signatures, run <code>--network regtest</code>. Waystone, a draft
+            soft fork, is on there by default. Mainnet cannot turn it on.
           </p>
         </section>
         <section id="sync">
@@ -466,14 +450,18 @@ docker run -d --name rbitcoin --stop-timeout 300 \
           <p id="requirements">
             Plan for a 1 TB-class disk, with room for growth. The default keeps a full archive.
             <code>--prune-seqsigwit</code> keeps script and witness data for the last 288 blocks.
-            That is not Bitcoin Core’s block-file prune. Silent payments can use that window when
-            their index covers the heights the cut drops.
+            That is not Bitcoin Core’s block-file prune.
             <a href="../architecture/index.html#storage">Storage requirements</a>.
           </p>
           <p>
             On a ThinkPad X1 Carbon Gen 13 with 32 GiB of RAM, one measured run with the default
             milestone and the wallet history index on finished the initial sync in about 7 hours.
             That is one run, not a warranty.
+          </p>
+          <p>
+            A 16 GB machine can build the wallet history index without running out of memory. On ARM
+            servers and Apple Silicon Macs, the node uses the chip’s SHA-256 hardware, which helps
+            sync go faster.
           </p>
           <p>
             A consensus split on mainnet is vanishingly unlikely. The most cautious can wait for 1.0
@@ -484,12 +472,35 @@ docker run -d --name rbitcoin --stop-timeout 300 \
             >.
           </p>
           <p>
-            The mainnet default names block 966,143. Script and signature checks at or below that
-            height are skipped only when the header path contains the anchored block at its height
-            and the block being checked at its own height. Stored minimum chain work is not that
-            gate. Other checks still run. Set <code>--milestone 0</code> before the first sync to
-            check every historical script. An explicit height skips by height alone.
+            The mainnet default skips historical script and signature checks at or below block
+            966,143. Other checks still run. Set <code>--milestone 0</code> before the first sync to
+            check every historical script.
             <a href="../security/index.html#milestone">About validation defaults</a>.
+          </p>
+        </section>
+        <section id="upgrade">
+          <h2>Upgrade</h2>
+          <p>
+            Read the
+            <a
+              data-release-doc="docs/operator/setup.md#upgrade-from-010"
+              href="https://github.com/rbitcoin-org/rbitcoin/blob/master/docs/operator/setup.md#upgrade-from-010"
+              >upgrade guide</a
+            >
+            and stop the node cleanly before you replace the binary. The guide also lists the old
+            settings that now stop startup. A data directory from 0.7 through 0.10 opens in place.
+            One from 0.6 or earlier is refused and needs a fresh sync.
+          </p>
+          <p>
+            Make a copy first if you may want to go back. After 0.11 has opened a directory from 0.9
+            or earlier, the version you upgraded from cannot use it. 0.10 also cannot use a pruned
+            data directory (<code>--prune-seqsigwit</code>) after 0.11 has opened it, or one in
+            which 0.11 has written new address-index files.
+          </p>
+          <p>
+            An address index from 0.10 keeps working, but consider rebuilding it once. The rebuild
+            can pick up payments that 0.10 missed in rare cases. Address lookups are down until it
+            finishes, which can take hours.
           </p>
         </section>
         <nav aria-label="Continue reading" class="chapter-next">

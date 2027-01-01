@@ -179,18 +179,17 @@
           </p>
           <p>The store uses ordinary files; you do not need to install a database server.</p>
           <p>
-            From 0.10, the node syncs a block’s archive writes to disk before it records the new
-            tip. Each spend is kept as its own record until a background step folds it in. After a
-            power cut, the node keeps what it had committed and downloads the rest again.
+            The node syncs a block’s archive writes to disk before it records the new tip. After a
+            power cut, it keeps what it had committed and downloads the rest again.
           </p>
         </section>
         <section id="storage">
           <h2>Keep the working data fast.</h2>
           <p>
-            Outputs, spends, the transaction index, and wallet indexes stay in the main data
-            directory. Inputs, witness, and fee statistics can go on a second, slower disk with
-            <code>--datadir-cold</code>. Block filters and the silent-payment index use that volume
-            when they are enabled. Without that option, everything stays together.
+            Outputs, spends, the transaction index, and the address index stay in the main data
+            directory. Inputs, witness, fee statistics, block filters, and the silent-payment index
+            can go on a second, slower disk with <code>--datadir-cold</code>. Without that option,
+            everything stays together.
           </p>
           <table>
             <caption id="measurements">
@@ -215,15 +214,13 @@
           </table>
           <p>
             These sizes are approximate. The total was counted on 2026-11-29 at height 978,065.
-            Allow room for chain growth; disk use varies with chain height and enabled indexes.
-            Plan for a 1 TB-class disk.
+            Allow room for chain growth; disk use varies with chain height and enabled indexes. Plan
+            for a 1 TB-class disk.
           </p>
           <p>
             The default keeps the full witness history.
             <code>--prune-seqsigwit</code> keeps script and witness data for the last 288 blocks and
             drops the older witness history. That is not Bitcoin Core’s block-file prune.
-            Silent-payment tweaks can use that window when their index covers every height the cut
-            will drop. A scan that cannot read a height returns an error.
           </p>
           <p>
             There is no separate coins cache to size and flush. The operating system’s page cache

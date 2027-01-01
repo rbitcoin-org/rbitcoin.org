@@ -147,16 +147,14 @@
           <h2>Historical script checks</h2>
           <p>
             Mainnet defaults to <code>--milestone 966143</code>. Script and signature checks at or
-            below that height are skipped only when the header path contains the anchored block at
-            its height and the block being checked at its own height. Stored minimum chain work is
-            not that gate. A fork that only shares the height does not skip those checks.
+            below that height are skipped on the anchored mainnet chain. A fork does not skip them.
             Previous-output, double-spend, maturity, and fee checks still run.
           </p>
           <p>
             An explicit <code>--milestone HEIGHT</code> skips by height alone. Use
-            <code>--milestone 0</code> to check scripts throughout history. Signet already does that
-            unless you set a height. Choose full checks before the first sync: changing the flag
-            later does not recheck blocks already stored. See the
+            <code>--milestone 0</code> to check scripts throughout history. Signet does that by
+            default. Choose full checks before the first sync: changing the flag later does not
+            recheck blocks already stored. See the
             <a href="../get-started/index.html#mainnet">mainnet setup</a>.
           </p>
         </section>
@@ -164,23 +162,12 @@
           <h2>Operating the node</h2>
           <p>Signet and regtest are a place to try a wallet.</p>
           <p>
-            Watch chain agreement, reorgs, logs, and free disk space. Read the
+            Watch chain agreement, reorgs, logs, and free disk space. Before upgrading, read the
             <a href="https://github.com/rbitcoin-org/rbitcoin/blob/master/CHANGELOG.md"
               >release notes</a
             >
-            before upgrading. Opening a data directory from 0.7, 0.8, or 0.9 updates its format in
-            place. A 0.9 binary will not open that directory afterward. A directory from 0.6 or
-            earlier is refused and needs a fresh sync. Do not point an older binary at a directory
-            this release has opened. A 0.10 directory opens as it is, but a node that uses
-            <code>--prune-seqsigwit</code> cannot go back to 0.10 after the first start of 0.11.
-            Some settings that 0.10 accepted now stop startup; the
-            <a
-              data-release-doc="docs/operator/setup.md#upgrade-from-010"
-              href="https://github.com/rbitcoin-org/rbitcoin/blob/master/docs/operator/setup.md#upgrade-from-010"
-              >0.10 upgrade guide</a
-            >
-            lists them. From 0.10, an unknown key in the configuration file stops startup rather
-            than being ignored.
+            and the <a href="../get-started/index.html#upgrade">upgrade steps</a>. An older version
+            might not work with a data directory that this release has opened.
           </p>
           <p>
             Keep wallet and RPC listeners local unless you have configured

@@ -84,9 +84,8 @@
               <dt>Electrum</dt>
               <dd>
                 Confirmed and unconfirmed history, transaction broadcast, fee information, silent
-                payment tweaks, and Electrum 1.6 package broadcast. From 0.11, a wallet is also told
-                when a pending payment is replaced, double-spent, or dropped from the mempool. A
-                one-block fee quote follows the two-block price until the mempool is busy.
+                payment tweaks, and sending a transaction together with its fee bump. A wallet hears
+                when a pending payment is replaced, double-spent, or dropped from the mempool.
               </dd>
             </div>
             <div>
@@ -96,9 +95,7 @@
                 Blockstream electrs HTTP backend. Queries use an exact address, scripthash,
                 transaction, or block id. It is an API, not a bundled graphical block explorer. The
                 <a href="../esplora/index.html">Esplora API</a> page lists the routes and response
-                shapes. Dialect routes add a per-block transaction summary and the reason a
-                transaction left the mempool. From 0.11, address history can also be read oldest
-                first, up to 1,000 transactions per page.
+                shapes.
               </dd>
             </div>
             <div>
@@ -112,35 +109,35 @@
             <div>
               <dt>Local P2P</dt>
               <dd>
-                From 0.10, a loopback listener can accept plain v1 P2P connections for a local
-                wallet indexer such as NBXplorer or bitcoinj. All other connections stay BIP324 v2
-                only.
+                A loopback listener can accept plain v1 P2P connections for a local wallet indexer
+                such as NBXplorer or bitcoinj. All other connections stay BIP324 v2 only.
               </dd>
             </div>
             <div>
               <dt>Lightning</dt>
               <dd>
-                Core Lightning, LND, and LDK can use rbitcoin as their chain source through the
+                Core Lightning, LND, and ldk-node can use rbitcoin as their chain source through the
                 interfaces above. The
                 <a
                   data-release-doc="docs/lightning.md"
                   href="https://github.com/rbitcoin-org/rbitcoin/blob/master/docs/lightning.md"
                   >Lightning guide</a
                 >
-                has the setup for each. It does not recommend mainnet channel funds yet.
+                has the setup for each. Do not use rbitcoin for mainnet channel funds yet.
               </dd>
             </div>
           </dl>
           <p>
             Your wallet keeps your keys and signs transactions. rbitcoin supplies chain data and
-            broadcasts transactions. With a Tor proxy set, it sends your transactions over one-time
-            connections instead of to its regular peers; from 0.11 those can use I2P too. Check the
+            broadcasts transactions. With a Tor proxy set, rbitcoin sends your own transactions over
+            one-time connections instead of to its regular peers, and keeps doing so after a
+            restart. I2P can carry these broadcasts too. Check the
             <a
               data-release-doc="COMPAT.md"
               href="https://github.com/rbitcoin-org/rbitcoin/blob/master/COMPAT.md"
               >compatibility contract</a
             >
-            before pointing an existing integration at it.
+            before pointing an existing integration at rbitcoin.
           </p>
         </section>
         <section id="electrum">
@@ -203,12 +200,9 @@
           <h2>Silent payments</h2>
           <p>
             rbitcoin serves silent payment tweaks over Electrum and supports Frigate scan-key
-            subscriptions. From 0.10, scan-key subscriptions follow the Frigate spec, so Sparrow can
-            restore a wallet’s history. The scan starts from the wallet’s birthday, runs in the
-            background, and reports its progress. Those tweaks can run beside the 288-block witness
-            window when the index covers every height that window will drop. A scan that cannot read
-            a height returns an error. Your wallet must support the matching protocol; ordinary
-            Electrum support is not enough. See the
+            subscriptions. Sparrow can restore a wallet’s history from them. The scan starts from
+            the wallet’s birthday, runs in the background, and reports its progress. Your wallet
+            must support the matching protocol; ordinary Electrum support is not enough. See the
             <a
               data-release-doc="COMPAT.md#tweaks-stream-vs-sparrow--frigate"
               href="https://github.com/rbitcoin-org/rbitcoin/blob/master/COMPAT.md#tweaks-stream-vs-sparrow--frigate"
@@ -226,15 +220,14 @@
             setting.
           </p>
           <p>
-            From 0.10, <code>submitpackage</code> accepts version 3 (TRUC) transactions and a
-            zero-fee parent with an anchor output, as Bitcoin Core does. Peers relay the pair.
+            <code>submitpackage</code> accepts version 3 (TRUC) transactions and a zero-fee parent
+            with an anchor output, as Bitcoin Core does. Peers relay the pair.
           </p>
           <p>
-            From 0.11, <code>gettxoutsetinfo</code> adds up every unspent coin and returns the total
-            supply. There is no wallet RPC surface, and <code>scantxoutset</code> is not available.
-            <code>estimatesmartfee</code> target 1 follows the two-block price until the mempool is
-            busy. Esplora’s one-block key stays on the one-block quote. A matching method name is
-            not a guarantee that every existing Core integration will work unchanged. Read the
+            <code>gettxoutsetinfo</code> adds up every unspent coin and returns the total supply.
+            There is no wallet RPC surface, and <code>scantxoutset</code> is not available. A
+            matching method name is not a guarantee that every existing Core integration will work
+            unchanged. Read the
             <a
               data-release-doc="docs/rpc.md"
               href="https://github.com/rbitcoin-org/rbitcoin/blob/master/docs/rpc.md"
@@ -248,8 +241,7 @@
             Keep application listeners on loopback for local use. For a wallet on another device,
             use a secure tunnel or configure a TLS proxy and access controls. The node itself serves
             plain TCP or HTTP. Electrum and Esplora are not published over Tor or I2P unless you
-            turn that publication on. A node that published them from Tor control or I2P incoming
-            alone stops doing so until the matching switch is set. Saved service keys are kept.
+            turn that publication on.
           </p>
           <p>
             See the
