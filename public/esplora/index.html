@@ -69,12 +69,7 @@
             Blockstream Esplora / electrs HTTP API as served by rbitcoin, plus the
             <code>?asof=</code> dialect.
           </p>
-          <p class="annotation">
-            Describes rbitcoin 0.9.99 (<a
-              href="https://github.com/rbitcoin-org/rbitcoin/commit/ebc6e6787c9f790366d5d6e5a292ff718e6bbc8d"
-              ><code>ebc6e6787</code></a
-            >).
-          </p>
+          <p class="annotation">Describes rbitcoin 0.11.0.</p>
         </header>
         <div class="api-layout">
           <nav aria-label="API sections" class="api-contents">
@@ -121,9 +116,26 @@
             <p>
               Every txid and block hash is 64 hex characters in display order (the order Core and
               Esplora print). A scripthash is SHA256(scriptPubKey) in digest order, not reversed.
-              <code>a-f</code> and <code>A-F</code> are both accepted, as is an optional
-              <code>0x</code> or <code>0X</code> prefix. A malformed hash in a path or in
-              <code>?asof=</code> returns <strong>404</strong> <code>Not Found</code>.
+              <code>a-f</code> and <code>A-F</code> are both accepted. As mempool/electrs answers
+              them, a path txid or block hash that is not 64 hex digits (a <code>0x</code> prefix
+              included) is <strong>400</strong> <code>Invalid hex hash</code>; a path scripthash
+              that is not hex of even length is <strong>400</strong>
+              <code>Invalid hex string</code>, and one that is not 32 bytes <strong>400</strong>
+              <code>Invalid scripthash</code>; an address that does not parse is
+              <strong>400</strong> <code>Invalid Bitcoin address</code>, one for another network
+              <strong>400</strong> <code>Address on invalid network</code>. An unknown txid is
+              <strong>404</strong> <code>Transaction not found</code> (<code
+                >Transaction not found or is unconfirmed</code
+              >
+              on the merkle proofs), an unknown block <strong>404</strong>
+              <code>Block not found</code>. The <code>/internal</code> block, address and scripthash
+              routes, <code>/block/{hash}/txs/summary</code>, <code>/tx/{txid}/out/{vout}</code>,
+              <code>?asof=</code> and the <code>/txs/chain</code> and <code>/txs/summary</code> path
+              cursors keep <strong>404</strong> <code>Not Found</code> for a malformed hash; the
+              <code>/mempool/txids/page</code> and <code>/internal/mempool/txs</code> cursors are
+              <strong>400</strong> <code>unparseable txid</code>. No path hash or cursor takes a
+              <code>0x</code> prefix; <code>?asof=</code>, <code>?after_txid=</code> and hashes in a
+              request body do.
             </p>
             <h2 id="stored-block-reads">Stored block reads</h2>
             <p>
@@ -131,6 +143,7 @@
               current process. Header-only and never-connected bodies are 404. Restart forgets
               disconnected membership: reopened stale blocks are 404 until reconnected and
               disconnected again. This does not relax <code>?asof=</code>.
+              <code>/block/{hash}/status</code> answers from the stored header instead.
             </p>
             <h2 id="chain-view-headers">Chain-view headers</h2>
             <p>
@@ -151,9 +164,9 @@
               <code>POST /txs/package</code> are not stamped. <code>/internal/mempool/*</code> is
               stamped. If two sequential fetches disagree on the hash, drop the batch and restart.
               If the pin leaves the best chain mid-request, the response is <strong>503</strong>
-              <code>chain view moved</code>. A handler error on a route that already took a pin
-              still carries the chain-tip headers. A bad <code>?asof=</code> is rejected before that
-              pin and does not.
+              <code>chain view moved</code>, with <code>Retry-After: 1</code>. A handler error on a
+              route that already took a pin still carries the chain-tip headers. A bad
+              <code>?asof=</code> is rejected before that pin and does not.
             </p>
             <h2 id="x-powered-by">X-Powered-By</h2>
             <p>
@@ -205,9 +218,11 @@
             <p>
               Address and scripthash routes need <code>--sh-index</code>. Without it they return
               <strong>503</strong> <code>scripthash index disabled</code>. Unpaged stats and
-              <code>/utxo</code> above <code>--max-sh-creates</code> are <strong>503</strong>; a
-              short paged history request is still served, while a full newest-first page reads
-              every create and takes the cap. On the unix socket,
+              <code>/utxo</code> above <code>--max-sh-creates</code> are <strong>503</strong>. A
+              page of a script with no more creates than the page limit (at most 25) is served above
+              the create count, but is <strong>503</strong> when a transaction on it has more
+              outputs than the cap, or its transactions pay the script more than the cap of times
+              beyond once each. Any other page takes the cap. On the unix socket,
               <code>/internal/address/{address}</code> and
               <code>/internal/scripthash/{scripthash}</code> answer those stats without the
               <code>--max-sh-creates</code> 503.
@@ -225,7 +240,7 @@
             <p>
               Generated from
               <a
-                href="https://github.com/rbitcoin-org/rbitcoin/blob/ebc6e6787c9f790366d5d6e5a292ff718e6bbc8d/docs/esplora-openapi.yaml"
+                href="https://github.com/rbitcoin-org/rbitcoin/blob/31ebb680a01a1af5e7dd84635dcb82b455598104/docs/esplora-openapi.yaml"
                 ><code>docs/esplora-openapi.yaml</code></a
               >. <a href="openapi.yaml">Download the OpenAPI file</a>.
             </p>
@@ -437,7 +452,10 @@
                     <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -469,7 +487,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -489,9 +507,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -519,7 +548,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -540,9 +569,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -562,9 +602,10 @@
                 </h3>
                 <p>Whether the block is on the best chain</p>
                 <p>
-                  Blocks disconnected during this process retain their original height and have null
-                  next_best. A stored header without an archived body is 404. Height resolution is
-                  limited to 10,000 headers; beyond that, 404.
+                  Any stored header off the best chain keeps its original height and has null
+                  next_best, also after a restart. A header that extends the tip and has not
+                  connected yet is 404. Height resolution is limited to 10,000 headers; beyond that,
+                  404.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -574,7 +615,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -594,9 +635,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -623,7 +675,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -644,9 +696,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -673,7 +736,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -693,9 +756,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -722,7 +796,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -749,9 +823,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -778,7 +863,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -798,9 +883,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -821,10 +917,11 @@
                 <p>Txid, fee, weight, and value of every tx in the block (rbitcoin dialect)</p>
                 <p>
                   Not in Blockstream Esplora API.md. One array row per tx in block order, coinbase
-                  first (fee 0). Same 404s as <code>/txids</code>; this static segment wins over
-                  <code>/txs/{start_index}</code>. No <code>--sh-index</code>. A pruned block whose
-                  <code>txstat</code> rows predate schema 25 is 404 <code>pruned</code> on the
-                  active chain. An unstamped stale block is 404 without reconstruction.
+                  first (fee 0). A malformed or unknown hash is 404 <code>Not Found</code>; this
+                  static segment wins over <code>/txs/{start_index}</code>. No
+                  <code>--sh-index</code>. A pruned block whose <code>txstat</code> rows predate
+                  schema 25 is 404 <code>pruned</code> on the active chain. An unstamped stale block
+                  is 404 without reconstruction.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -834,7 +931,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -856,7 +953,10 @@
                     <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -887,7 +987,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -924,7 +1024,10 @@
                     <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -965,7 +1068,10 @@
                     <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -1068,10 +1174,10 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -1163,10 +1269,10 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -1253,10 +1359,10 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -1296,8 +1402,8 @@
                   <code>weight</code> are present only when a txstat row was stored.
                   <code>vin</code> is omitted when no input edges were stored. When edges exist,
                   each input is only <code>txid</code>, <code>vout</code>, <code>is_coinbase</code>,
-                  and <code>prevout</code> if the parent output is still stored: no
-                  <code>scriptsig</code>, <code>scriptsig_asm</code>, <code>witness</code>, or
+                  and <code>prevout</code> (<code>null</code> when the parent output is not stored):
+                  no <code>scriptsig</code>, <code>scriptsig_asm</code>, <code>witness</code>, or
                   <code>sequence</code>. Does <strong>not</strong> accept <code>?asof=</code> (404).
                 </p>
                 <table class="api-rows">
@@ -1308,7 +1414,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -1328,9 +1434,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -1357,7 +1474,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -1378,9 +1495,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -1407,7 +1535,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -1428,9 +1556,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -1469,7 +1608,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -1501,13 +1640,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -1553,7 +1700,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -1573,9 +1720,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -1602,7 +1760,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -1623,9 +1781,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -1646,7 +1815,9 @@
                 <p>Spend status of one output</p>
                 <p>
                   Live: includes mempool spends of confirmed outputs. With <code>?asof=</code>: only
-                  spends confirmed at or below the as-of block; the mempool is ignored.
+                  spends confirmed at or below the as-of block; the mempool is ignored, and a
+                  transaction not confirmed there is <strong>404</strong>
+                  <code>Transaction not found</code>.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -1656,7 +1827,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -1695,13 +1866,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -1725,7 +1904,10 @@
                   Same <code>?asof=</code> semantics as <code>/tx/{txid}/outspend/{vout}</code>.
                   Without <code>start_index</code>, every output, as Esplora answers. A reply over
                   10,000 entries waits for the node&#x27;s single heavy turn, so one such reply is
-                  built at a time.
+                  built at a time. Replies estimated over 64 KiB use a dedicated 32 MiB outspends
+                  reply-byte budget (isolated from <code>/mempool/txids</code> and
+                  <code>/block-template</code>; replies ≤ 64 KiB skip it) and answer 503
+                  <code>reply budget exceeded</code> if the budget stays spent for 30 s.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -1735,7 +1917,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -1794,10 +1976,28 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
+                        </p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>503</code></th>
+                      <td>
+                        <p>
+                          No tip, mempool unavailable, scripthash index disabled,
+                          <code>--max-sh-creates</code> exceeded, or <code>chain view moved</code>.
+                          Address and scripthash routes also answer
+                          <code>scripthash index rebuilding</code> while the index is rebuilt after
+                          a fault (every script, until the replacement is published) and
+                          <code>scripthash index updating</code> while a reorg&#x27;s disconnect
+                          rewrites it (once per disconnected block, briefly, and for a request that
+                          was already running when it began). Both mean retry; neither is a reason
+                          to rescan.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -1829,7 +2029,7 @@
                     <tr>
                       <th><code>txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -1871,10 +2071,10 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -1908,6 +2108,8 @@
                           400. A token that is not a hash is an empty array for that slot, not 400.
                           The output counts of every listed txid (repeats included) may sum to at
                           most 250,000; over that is 400 <code>Too many outputs requested</code>.
+                          Replies estimated over 64 KiB use the dedicated 32 MiB outspends
+                          reply-byte budget (503 if spent for 30 s; replies ≤ 64 KiB skip it).
                         </p>
                       </td>
                     </tr>
@@ -1985,7 +2187,7 @@
                 <p>
                   With <code>?asof=</code>, <code>chain_stats</code> are as of that block and
                   <code>mempool_stats</code> are all zero. A valid address with no history is 200
-                  and all counters are zero. 404 is a bad address or a bad <code>asof</code>.
+                  and all counters are zero. A bad address is 400; 404 is a bad <code>asof</code>.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -2028,13 +2230,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2075,7 +2285,8 @@
                 <p>
                   With <code>?asof=</code>, <code>chain_stats</code> are as of that block and
                   <code>mempool_stats</code> are all zero. A valid scripthash with no history is 200
-                  and all counters are zero. 404 is bad hex or a bad <code>asof</code>.
+                  and all counters are zero. A bad scripthash is 400; 404 is a bad
+                  <code>asof</code>.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -2085,7 +2296,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -2121,13 +2332,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2169,7 +2388,8 @@
                   Live: matches Electrum <code>listunspent</code> (adds mempool funding and drops
                   confirmed outputs spent in the mempool). With <code>?asof=</code>: the UTXO set
                   for this script as of that block, with no mempool. A valid address with no unspent
-                  outputs is 200 <code>[]</code>. 404 is a bad address or a bad <code>asof</code>.
+                  outputs is 200 <code>[]</code>. A bad address is 400; 404 is a bad
+                  <code>asof</code>.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -2212,13 +2432,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2265,7 +2493,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -2301,13 +2529,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2344,10 +2580,11 @@
                     >#</a
                   >
                 </h3>
-                <p>Mempool txs (up to 50) then the first 25 confirmed, newest first</p>
+                <p>Up to 50 txs in all, mempool first, then confirmed newest first</p>
                 <p>
-                  With <code>?asof=</code>, only the confirmed page as of that block (no mempool
-                  rows).
+                  With <code>?asof=</code> or <code>?order=asc</code>, only the confirmed page (no
+                  mempool rows). <code>limit</code> sets the confirmed part. Past 50 mempool rows,
+                  pass the 50th as <code>?after_txid=</code> for the rest.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -2385,6 +2622,36 @@
                         </p>
                       </td>
                     </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Confirmed rows on the page (rbitcoin extension). Without it 25, and on
+                          <code>/txs</code> what the mempool rows leave of 50. Anything but an
+                          integer from 1 to 1000 is 400, and so is a page with a
+                          <code>limit</code> that holds more than 25 confirmed transactions and
+                          whose reply, the mempool rows of <code>/txs</code> included, is over
+                          4000000 bytes. A page without <code>limit</code> has no byte bound.
+                        </p>
+                        <p>minimum 1. maximum 1000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
                 <table class="api-rows">
@@ -2402,13 +2669,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2458,10 +2733,11 @@
                     >#</a
                   >
                 </h3>
-                <p>Mempool txs (up to 50) then the first 25 confirmed, newest first</p>
+                <p>Up to 50 txs in all, mempool first, then confirmed newest first</p>
                 <p>
-                  With <code>?asof=</code>, only the confirmed page as of that block (no mempool
-                  rows).
+                  With <code>?asof=</code> or <code>?order=asc</code>, only the confirmed page (no
+                  mempool rows). <code>limit</code> sets the confirmed part. Past 50 mempool rows,
+                  pass the 50th as <code>?after_txid=</code> for the rest.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -2471,7 +2747,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -2502,6 +2778,36 @@
                         </p>
                       </td>
                     </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Confirmed rows on the page (rbitcoin extension). Without it 25, and on
+                          <code>/txs</code> what the mempool rows leave of 50. Anything but an
+                          integer from 1 to 1000 is 400, and so is a page with a
+                          <code>limit</code> that holds more than 25 confirmed transactions and
+                          whose reply, the mempool rows of <code>/txs</code> included, is over
+                          4000000 bytes. A page without <code>limit</code> has no byte bound.
+                        </p>
+                        <p>minimum 1. maximum 1000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
                 <table class="api-rows">
@@ -2519,13 +2825,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2576,6 +2890,7 @@
                   >
                 </h3>
                 <p>25 confirmed txs, newest first</p>
+                <p>The cursor is in the path. A non-empty <code>after_txid</code> is 400.</p>
                 <table class="api-rows">
                   <caption>
                     Parameters
@@ -2600,6 +2915,36 @@
                         </p>
                       </td>
                     </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Confirmed rows on the page (rbitcoin extension). Without it 25, and on
+                          <code>/txs</code> what the mempool rows leave of 50. Anything but an
+                          integer from 1 to 1000 is 400, and so is a page with a
+                          <code>limit</code> that holds more than 25 confirmed transactions and
+                          whose reply, the mempool rows of <code>/txs</code> included, is over
+                          4000000 bytes. A page without <code>limit</code> has no byte bound.
+                        </p>
+                        <p>minimum 1. maximum 1000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
                 <table class="api-rows">
@@ -2617,13 +2962,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2664,7 +3017,8 @@
                 <p>Next 25 confirmed txs after <code>last_seen_txid</code></p>
                 <p>
                   A well-formed txid that is not in this script&#x27;s confirmed history is 422
-                  <code>after_txid not found</code>. 404 is a bad address, bad hex, or a bad
+                  <code>after_txid not found</code>. A bad address or a non-empty
+                  <code>after_txid</code> is 400; 404 is a malformed cursor or a bad
                   <code>asof</code>.
                 </p>
                 <table class="api-rows">
@@ -2682,7 +3036,7 @@
                     <tr>
                       <th><code>last_seen_txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -2695,6 +3049,36 @@
                           value, an unknown or reorged-out block, or (address/scripthash routes) a
                           block ahead of the visible scripthash index → <strong>404</strong>.
                         </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Confirmed rows on the page (rbitcoin extension). Without it 25, and on
+                          <code>/txs</code> what the mempool rows leave of 50. Anything but an
+                          integer from 1 to 1000 is 400, and so is a page with a
+                          <code>limit</code> that holds more than 25 confirmed transactions and
+                          whose reply, the mempool rows of <code>/txs</code> included, is over
+                          4000000 bytes. A page without <code>limit</code> has no byte bound.
+                        </p>
+                        <p>minimum 1. maximum 1000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
                       </td>
                     </tr>
                   </tbody>
@@ -2714,13 +3098,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2771,6 +3163,7 @@
                   >
                 </h3>
                 <p>25 confirmed txs, newest first</p>
+                <p>The cursor is in the path. A non-empty <code>after_txid</code> is 400.</p>
                 <table class="api-rows">
                   <caption>
                     Parameters
@@ -2779,7 +3172,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -2796,6 +3189,36 @@
                           value, an unknown or reorged-out block, or (address/scripthash routes) a
                           block ahead of the visible scripthash index → <strong>404</strong>.
                         </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Confirmed rows on the page (rbitcoin extension). Without it 25, and on
+                          <code>/txs</code> what the mempool rows leave of 50. Anything but an
+                          integer from 1 to 1000 is 400, and so is a page with a
+                          <code>limit</code> that holds more than 25 confirmed transactions and
+                          whose reply, the mempool rows of <code>/txs</code> included, is over
+                          4000000 bytes. A page without <code>limit</code> has no byte bound.
+                        </p>
+                        <p>minimum 1. maximum 1000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
                       </td>
                     </tr>
                   </tbody>
@@ -2815,13 +3238,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2865,7 +3296,9 @@
                 <p>Next 25 confirmed txs after <code>last_seen_txid</code></p>
                 <p>
                   A well-formed txid that is not in this script&#x27;s confirmed history is 422
-                  <code>after_txid not found</code>. 404 is bad hex or a bad <code>asof</code>.
+                  <code>after_txid not found</code>. A bad scripthash or a non-empty
+                  <code>after_txid</code> is 400; 404 is a malformed cursor or a bad
+                  <code>asof</code>.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -2875,7 +3308,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -2885,7 +3318,7 @@
                     <tr>
                       <th><code>last_seen_txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -2898,6 +3331,36 @@
                           value, an unknown or reorged-out block, or (address/scripthash routes) a
                           block ahead of the visible scripthash index → <strong>404</strong>.
                         </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Confirmed rows on the page (rbitcoin extension). Without it 25, and on
+                          <code>/txs</code> what the mempool rows leave of 50. Anything but an
+                          integer from 1 to 1000 is 400, and so is a page with a
+                          <code>limit</code> that holds more than 25 confirmed transactions and
+                          whose reply, the mempool rows of <code>/txs</code> included, is over
+                          4000000 bytes. A page without <code>limit</code> has no byte bound.
+                        </p>
+                        <p>minimum 1. maximum 1000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
                       </td>
                     </tr>
                   </tbody>
@@ -2917,13 +3380,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -2975,9 +3446,10 @@
                 </h3>
                 <p>Mempool txs for the address (up to 50)</p>
                 <p>
-                  Does <strong>not</strong> accept <code>?asof=</code> (404). A bad address is 404
-                  <code>Not Found</code>. A valid address with nothing in the mempool is 200
-                  <code>[]</code>. These responses are not chain-tip stamped.
+                  Does <strong>not</strong> accept <code>?asof=</code> (404). A bad address is 400
+                  <code>Invalid Bitcoin address</code> or <code>Address on invalid network</code>. A
+                  valid address with nothing in the mempool is 200 <code>[]</code>. These responses
+                  are not chain-tip stamped.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -3007,9 +3479,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -3048,9 +3531,10 @@
                 </h3>
                 <p>Mempool txs for the scripthash (up to 50)</p>
                 <p>
-                  Does <strong>not</strong> accept <code>?asof=</code> (404). Bad hex is 404
-                  <code>Not Found</code>. A valid scripthash with nothing in the mempool is 200
-                  <code>[]</code>. These responses are not chain-tip stamped.
+                  Does <strong>not</strong> accept <code>?asof=</code> (404). A malformed scripthash
+                  is 400 (<code>Invalid hex string</code> or <code>Invalid scripthash</code>). A
+                  valid scripthash with nothing in the mempool is 200 <code>[]</code>. These
+                  responses are not chain-tip stamped.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -3060,7 +3544,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -3083,9 +3567,20 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -3124,9 +3619,11 @@
                 <p>Compact confirmed history (rbitcoin dialect)</p>
                 <p>
                   Not in Blockstream Esplora API.md; shaped like mempool.space
-                  <code>/address/:addr/txs/summary</code>. Confirmed only, 25 per page, newest
-                  first. A short page is served above <code>--max-sh-creates</code>; a full page
-                  reads every create and takes the cap.
+                  <code>/address/:addr/txs/summary</code>. Confirmed only, 5000 per page unless
+                  <code>limit</code> says otherwise, newest first unless <code>order=asc</code>. A
+                  page, in either order, of a script with no more creates than the page limit and no
+                  more than 25 is served above the <code>--max-sh-creates</code> create count. A
+                  longer list, at any cursor and in either order, takes the cap.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -3164,6 +3661,32 @@
                         </p>
                       </td>
                     </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Rows on the page (rbitcoin extension). Anything but an integer from 1 to
+                          5000 is 400.
+                        </p>
+                        <p>minimum 1. maximum 5000. default 5000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
                 <table class="api-rows">
@@ -3181,13 +3704,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -3258,7 +3789,7 @@
                     <tr>
                       <th><code>last_seen_txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -3271,6 +3802,32 @@
                           value, an unknown or reorged-out block, or (address/scripthash routes) a
                           block ahead of the visible scripthash index → <strong>404</strong>.
                         </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Rows on the page (rbitcoin extension). Anything but an integer from 1 to
+                          5000 is 400.
+                        </p>
+                        <p>minimum 1. maximum 5000. default 5000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
                       </td>
                     </tr>
                   </tbody>
@@ -3290,13 +3847,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -3356,7 +3921,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -3387,6 +3952,32 @@
                         </p>
                       </td>
                     </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Rows on the page (rbitcoin extension). Anything but an integer from 1 to
+                          5000 is 400.
+                        </p>
+                        <p>minimum 1. maximum 5000. default 5000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
                 <table class="api-rows">
@@ -3404,13 +3995,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -3477,7 +4076,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -3487,7 +4086,7 @@
                     <tr>
                       <th><code>last_seen_txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -3500,6 +4099,32 @@
                           value, an unknown or reorged-out block, or (address/scripthash routes) a
                           block ahead of the visible scripthash index → <strong>404</strong>.
                         </p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>limit</code></th>
+                      <td>
+                        <p>Optional query. integer</p>
+                        <p>
+                          Rows on the page (rbitcoin extension). Anything but an integer from 1 to
+                          5000 is 400.
+                        </p>
+                        <p>minimum 1. maximum 5000. default 5000.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>order</code></th>
+                      <td>
+                        <p>Optional query. string</p>
+                        <p>
+                          <code>desc</code> is newest first; <code>asc</code> is oldest first, its
+                          exact reverse (rbitcoin extension). Rows of one block follow their
+                          position in the block. A cursor gives the rows after that tx in this
+                          order. With <code>asc</code> a txid confirmed twice (BIP30) has a row for
+                          each; as a cursor it stands for the later one, so a page that ends at the
+                          first passes over the rows between the two. Anything else is 400.
+                        </p>
+                        <p>default desc. one of <code>asc</code>, <code>desc</code>.</p>
                       </td>
                     </tr>
                   </tbody>
@@ -3519,13 +4144,21 @@
                       </td>
                     </tr>
                     <tr>
+                      <th><code>400</code></th>
+                      <td>
+                        <p>Bad input</p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
+                      </td>
+                    </tr>
+                    <tr>
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed path cursor, or an <code>asof</code> block that is malformed,
+                          unknown, off the best chain, or ahead of the scripthash index. A valid
+                          address or scripthash with no history is 200 (zero stats, or an empty
+                          array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -3577,8 +4210,11 @@
                 </h3>
                 <p>Merged tx page for several addresses</p>
                 <p>
-                  Mempool rows first (up to 50 per script), then one merged page of 25 confirmed
-                  rows, newest first. Does <strong>not</strong> accept <code>?asof=</code> (404).
+                  At most 50 rows in all: mempool rows first (up to 50, merged across the scripts),
+                  then merged confirmed rows, newest first. Continuing through mempool rows beyond
+                  50 requires passing the 50th mempool txid as <code>?after_txid=</code> (a
+                  confirmed cursor skips mempool rows). Does <strong>not</strong> accept
+                  <code>?asof=</code> (404).
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -3818,6 +4454,13 @@
                   >
                 </h3>
                 <p>Merged tx page for several scripthashes</p>
+                <p>
+                  At most 50 rows in all: mempool rows first (up to 50, merged across the scripts),
+                  then merged confirmed rows, newest first. Continuing through mempool rows beyond
+                  50 requires passing the 50th mempool txid as <code>?after_txid=</code> (a
+                  confirmed cursor skips mempool rows). Does <strong>not</strong> accept
+                  <code>?asof=</code> (404).
+                </p>
                 <table class="api-rows">
                   <caption>
                     Parameters
@@ -4091,6 +4734,11 @@
                   >
                 </h3>
                 <p>All mempool txids</p>
+                <p>
+                  Shared per <code>mempool_sequence</code> and bounded with
+                  <code>/block-template</code> by a 64 MiB reply-byte budget; answers 503 if the
+                  budget stays spent for 30 s.
+                </p>
                 <table class="api-rows">
                   <caption>
                     Responses
@@ -4102,6 +4750,24 @@
                         <p>Txids</p>
                         <p><code>application/json</code></p>
                         <p>array of <a href="#schema-hash">Hash</a></p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>503</code></th>
+                      <td>
+                        <p>
+                          No tip, mempool unavailable, scripthash index disabled,
+                          <code>--max-sh-creates</code> exceeded, or <code>chain view moved</code>.
+                          Address and scripthash routes also answer
+                          <code>scripthash index rebuilding</code> while the index is rebuilt after
+                          a fault (every script, until the replacement is published) and
+                          <code>scripthash index updating</code> while a reorg&#x27;s disconnect
+                          rewrites it (once per disconnected block, briefly, and for a request that
+                          was already running when it began). Both mean retry; neither is a reason
+                          to rescan.
+                        </p>
+                        <p><code>text/plain</code></p>
+                        <p>string</p>
                       </td>
                     </tr>
                   </tbody>
@@ -4172,7 +4838,7 @@
                     <tr>
                       <th><code>last_txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -4264,7 +4930,10 @@
                               <td>
                                 integer
                                 <p>Required.</p>
-                                <p>total output value in sats</p>
+                                <p>
+                                  sum of the inputs&#x27; prevout values in sats (outputs plus fee),
+                                  as electrs
+                                </p>
                               </td>
                             </tr>
                           </tbody>
@@ -4340,7 +5009,8 @@
                 <p>Fee estimates by confirmation target</p>
                 <p>
                   Keys are confirmation targets in blocks; values are sat/vB. Targets without an
-                  estimate are left out.
+                  estimate are left out. A 200 carries
+                  <code>Cache-Control public, max-age=10</code>, as electrs; the 503 carries none.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -4483,7 +5153,12 @@
                   as a package, as bitcoind <code>testmempoolaccept</code> does for mempool/electrs,
                   so a child may spend a parent from the same request. Nothing is admitted. A
                   package-wide failure gives every row <code>package-error</code> and no
-                  <code>allowed</code>.
+                  <code>allowed</code>. A <code>maxfeerate</code> that is not a non-negative number
+                  is plain-text 400 <code>Invalid maxfeerate</code>; one bitcoind refuses is 400
+                  with body
+                  <code
+                    >testmempoolaccept RPC error: {&quot;code&quot;:…,&quot;message&quot;:…}</code
+                  >.
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -4494,7 +5169,10 @@
                       <th><code>maxfeerate</code></th>
                       <td>
                         <p>Optional query. number</p>
-                        <p>BTC/kvB. <code>0</code> means unlimited; omitted means 0.1.</p>
+                        <p>
+                          BTC/kvB at satoshi precision, as bitcoind reads it. <code>0</code> means
+                          unlimited; omitted means 0.1. 1 or more, or more than 8 decimals, is 400.
+                        </p>
                         <p>minimum 0.</p>
                       </td>
                     </tr>
@@ -4576,10 +5254,50 @@
                     >#</a
                   >
                 </h3>
+                <p>Submit a package, as bitcoind <code>submitpackage</code> for mempool/electrs</p>
                 <p>
-                  Submit a package (atomic <code>accept_package</code>, not the RPC
-                  <code>submitpackage</code> path)
+                  Members are admitted as RPC <code>submitpackage</code> admits them, so a member
+                  that passes stays in the pool when another fails. 200 carries
+                  <code>submitpackage</code>&#x27;s object once the package is evaluated, a failed
+                  member included. What bitcoind refuses before evaluation (empty array, undecodable
+                  member, a <code>maxfeerate</code> or <code>maxburnamount</code> it does not
+                  accept, a burn over <code>maxburnamount</code>, members out of topological order)
+                  is 400 with body
+                  <code>submitpackage RPC error: {&quot;code&quot;:…,&quot;message&quot;:…}</code>.
+                  The route&#x27;s own checks answer plain-text 400: <code>invalid json: …</code>,
+                  more than 25 members, a member of the wrong length or not hex, and
+                  <code>Invalid maxfeerate</code> / <code>Invalid maxburnamount</code> for a value
+                  that is not a non-negative number. A body over the limit is 413.
                 </p>
+                <table class="api-rows">
+                  <caption>
+                    Parameters
+                  </caption>
+                  <tbody>
+                    <tr>
+                      <th><code>maxfeerate</code></th>
+                      <td>
+                        <p>Optional query. number</p>
+                        <p>
+                          BTC/kvB at satoshi precision, as bitcoind reads it. <code>0</code> means
+                          unlimited; omitted means 0.1. 1 or more, or more than 8 decimals, is 400.
+                        </p>
+                        <p>minimum 0.</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th><code>maxburnamount</code></th>
+                      <td>
+                        <p>Optional query. number</p>
+                        <p>
+                          BTC at satoshi precision, as bitcoind reads it. Omitted means 0. More than
+                          8 decimals is 400.
+                        </p>
+                        <p>minimum 0.</p>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
                 <table class="api-rows">
                   <caption>
                     Request body
@@ -4590,7 +5308,7 @@
                       <td>
                         <p>Required request body.</p>
                         <p><code>application/json</code></p>
-                        <p>array of string (at most 25)</p>
+                        <p>array of string (at least 1, at most 25)</p>
                       </td>
                     </tr>
                   </tbody>
@@ -4603,13 +5321,29 @@
                     <tr>
                       <th><code>200</code></th>
                       <td>
-                        <p>Accepted txids</p>
+                        <p>Core <code>submitpackage</code> result</p>
                         <p><code>application/json</code></p>
                         <p>object</p>
                         <table>
                           <tbody>
                             <tr>
-                              <th><code>txids</code></th>
+                              <th><code>package_msg</code></th>
+                              <td>
+                                string
+                                <p>Required.</p>
+                                <p><code>success</code>, or the reason the package failed</p>
+                              </td>
+                            </tr>
+                            <tr>
+                              <th><code>tx-results</code></th>
+                              <td>
+                                object mapping to object
+                                <p>Required.</p>
+                                <p>One row per member, keyed by wtxid</p>
+                              </td>
+                            </tr>
+                            <tr>
+                              <th><code>replaced-transactions</code></th>
                               <td>
                                 array of <a href="#schema-hash">Hash</a>
                                 <p>Required.</p>
@@ -4858,7 +5592,7 @@
                     <tr>
                       <th><code>last_txid</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                     <tr>
@@ -4918,7 +5652,7 @@
                     <tr>
                       <th><code>hash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-hash">Hash</a></p>
+                        <p>Required path. <a href="#schema-pathhash">PathHash</a></p>
                       </td>
                     </tr>
                   </tbody>
@@ -4940,7 +5674,10 @@
                     <tr>
                       <th><code>404</code></th>
                       <td>
-                        <p>Unknown object, malformed hash, or <code>pruned</code></p>
+                        <p>
+                          Unknown object, a malformed hash where no 400 is listed, or
+                          <code>pruned</code>
+                        </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
                       </td>
@@ -4962,7 +5699,9 @@
                 <p>
                   At most 1,000 txids (more is 400 <code>Too many txids requested</code>). The
                   output counts of every listed txid (repeats included) may sum to at most 250,000;
-                  over that is 400 <code>Too many outputs requested</code>.
+                  over that is 400 <code>Too many outputs requested</code>. Replies estimated over
+                  64 KiB use the dedicated 32 MiB outspends reply-byte budget (503 if spent for 30
+                  s; replies ≤ 64 KiB skip it).
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -5047,6 +5786,12 @@
                 <p>
                   Outspend per <code>txid:vout</code> (malformed →
                   <code>{&quot;spent&quot;: false}</code>)
+                </p>
+                <p>
+                  At most 250,000 entries (over that is 400
+                  <code>Too many outputs requested</code>). Replies estimated over 64 KiB use the
+                  dedicated 32 MiB outspends reply-byte budget (503 if spent for 30 s; replies ≤ 64
+                  KiB skip it).
                 </p>
                 <table class="api-rows">
                   <caption>
@@ -5180,10 +5925,10 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed address or scripthash, an address of another network, or an
+                          <code>asof</code> block that is malformed, unknown, off the best chain, or
+                          ahead of the scripthash index. A valid address or scripthash with no
+                          history is 200 (zero stats, or an empty array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -5232,7 +5977,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -5271,10 +6016,10 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed address or scripthash, an address of another network, or an
+                          <code>asof</code> block that is malformed, unknown, off the best chain, or
+                          ahead of the scripthash index. A valid address or scripthash with no
+                          history is 200 (zero stats, or an empty array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -5317,11 +6062,10 @@
                 </p>
                 <p>
                   Electrum <code>blockchain.scripthash.get_history</code> rows for the confirmed
-                  chain as of the pinned view, in its order: height ascending, then txid bytes
-                  (internal byte order, the reverse of the hex). One row per confirmed instance: a
-                  BIP30 duplicate coinbase (one txid in two blocks) is listed at both heights, where
-                  <code>get_history</code> keeps only the first. No mempool rows.
-                  <code>?asof=</code> and the chain-tip headers are those of
+                  chain as of the pinned view, in its order: height ascending, then position in the
+                  block. One row per confirmed instance: a BIP30 duplicate coinbase (one txid in two
+                  blocks) is listed at both heights, where <code>get_history</code> keeps only the
+                  first. No mempool rows. <code>?asof=</code> and the chain-tip headers are those of
                   <code>/internal/scripthash/{scripthash}</code>, and the row count equals its
                   <code>chain_stats.tx_count</code> at the same pin. The body is chunked and written
                   one wave of creates at a time, each wave under the
@@ -5339,7 +6083,7 @@
                     <tr>
                       <th><code>scripthash</code></th>
                       <td>
-                        <p>Required path. <a href="#schema-scripthash">Scripthash</a></p>
+                        <p>Required path. <a href="#schema-pathscripthash">PathScripthash</a></p>
                         <p>
                           SHA256 of the scriptPubKey, hex in digest order, as electrs reads it. Not
                           reversed like an Electrum scripthash.
@@ -5396,10 +6140,10 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed address or scripthash, an address of another network, or an
+                          <code>asof</code> block that is malformed, unknown, off the best chain, or
+                          ahead of the scripthash index. A valid address or scripthash with no
+                          history is 200 (zero stats, or an empty array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -5479,10 +6223,10 @@
                       <th><code>404</code></th>
                       <td>
                         <p>
-                          Malformed address, wrong network, bad hex, or an <code>asof</code> block
-                          that is unknown, off the best chain, or ahead of the scripthash index. A
-                          valid address or scripthash with no history is 200 (zero stats, or an
-                          empty array), not 404.
+                          A malformed address or scripthash, an address of another network, or an
+                          <code>asof</code> block that is malformed, unknown, off the best chain, or
+                          ahead of the scripthash index. A valid address or scripthash with no
+                          history is 200 (zero stats, or an empty array), not 404.
                         </p>
                         <p><code>text/plain</code></p>
                         <p>string</p>
@@ -5516,18 +6260,35 @@
               <section id="schema-hash">
                 <h3><code>Hash</code></h3>
                 <p>
-                  Display-order hex. Uppercase and an optional <code>0x</code> /
-                  <code>0X</code> prefix are accepted.
+                  Display-order hex. Uppercase is accepted. An optional <code>0x</code> /
+                  <code>0X</code> prefix is accepted in a query or body.
                 </p>
                 <p>pattern <code>^(?:0[xX])?[0-9a-fA-F]{64}$</code>.</p>
+              </section>
+              <section id="schema-pathhash">
+                <h3><code>PathHash</code></h3>
+                <p>
+                  Display-order hex in a path. Uppercase is accepted, a <code>0x</code> /
+                  <code>0X</code> prefix is not.
+                </p>
+                <p>pattern <code>^[0-9a-fA-F]{64}$</code>.</p>
               </section>
               <section id="schema-scripthash">
                 <h3><code>Scripthash</code></h3>
                 <p>
-                  SHA256 of the scriptPubKey, hex in digest order (not reversed). Uppercase and an
-                  optional <code>0x</code> / <code>0X</code> prefix are accepted.
+                  SHA256 of the scriptPubKey, hex in digest order (not reversed). Uppercase is
+                  accepted. An optional <code>0x</code> / <code>0X</code> prefix is accepted in a
+                  query or body.
                 </p>
                 <p>pattern <code>^(?:0[xX])?[0-9a-fA-F]{64}$</code>.</p>
+              </section>
+              <section id="schema-pathscripthash">
+                <h3><code>PathScripthash</code></h3>
+                <p>
+                  SHA256 of the scriptPubKey in a path, hex in digest order (not reversed).
+                  Uppercase is accepted, a <code>0x</code> / <code>0X</code> prefix is not.
+                </p>
+                <p>pattern <code>^[0-9a-fA-F]{64}$</code>.</p>
               </section>
               <section id="schema-block">
                 <h3><code>Block</code></h3>
@@ -5710,7 +6471,8 @@
                         <p>
                           one of <code>p2pkh</code>, <code>p2sh</code>, <code>p2pk</code>,
                           <code>v0_p2wpkh</code>, <code>v0_p2wsh</code>, <code>v1_p2tr</code>,
-                          <code>op_return</code>, <code>multisig</code>, <code>unknown</code>.
+                          <code>op_return</code>, <code>multisig</code>, <code>anchor</code>,
+                          <code>empty</code>, <code>unknown</code>.
                         </p>
                       </td>
                     </tr>
@@ -5784,7 +6546,14 @@
                     </tr>
                     <tr>
                       <th><code>prevout</code></th>
-                      <td><a href="#schema-vout">Vout</a> or null</td>
+                      <td>
+                        <a href="#schema-vout">Vout</a> or null
+                        <p>Required.</p>
+                        <p>
+                          The spent output; <code>null</code> for a coinbase input or an output the
+                          node does not hold.
+                        </p>
+                      </td>
                     </tr>
                   </tbody>
                 </table>
